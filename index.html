@@ -46,10 +46,10 @@ summary{cursor:pointer;padding:.8rem 0;border-top:1px solid var(--line)}
 <details><summary>Add a trip</summary><form id="f" class="card">
 <div class="two">
 <label>Where to<input id="place" required placeholder="Work"></label>
-<label>How you get there<select id="mode"><option>Car</option><option>Metro</option><option>Bus</option><option>Walking</option><option>Taxi or ride app</option><option>Bike</option></select></label>
+<div id="legs" style="grid-column:1/-1"><div class="two leg"><label>How you get there<select class="mode"><option>Car</option><option>Metro</option><option>Monorail</option><option>Bus</option><option>Walking</option><option>Taxi or ride app</option><option>Bike</option></select></label><label>Travel time (minutes)<input class="mins" type="number" min="1" max="1440" required></label></div></div>
+<div style="grid-column:1/-1"><button type="button" class="alt" id="addLeg">Add another way</button></div>
 <label>Date<input id="date" type="date" required></label>
 <label>Arrive by<input id="time" type="time" required></label>
-<label>Travel time (minutes)<input id="travel" type="number" min="1" max="1440" required></label>
 <label>Getting ready buffer (minutes)<input id="buffer" type="number" min="0" max="600" value="10" required></label>
 <label>Warn me before leaving<select id="warn"><option value="10">10 minutes</option><option value="20">20 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option></select></label>
 <label>Repeat<select id="rep"><option value="">Just once</option><option value="daily">Every day</option><option value="work">Sunday to Thursday</option><option value="mf">Monday to Friday</option><option value="week">Every week</option></select></label>
@@ -112,11 +112,17 @@ function draw(){
 }
 $("f").onsubmit=e=>{
   e.preventDefault();
-  const t={id:Date.now(),place:$("place").value.trim(),mode:$("mode").value,date:$("date").value,time:$("time").value,travel:+$("travel").value,buffer:+$("buffer").value,warn:+$("warn").value,rep:$("rep").value};
+  const t={id:Date.now(),place:$("place").value.trim(),mode:[...document.querySelectorAll(".mode")].map(s=>s.value).join(" + "),date:$("date").value,time:$("time").value,travel:[...document.querySelectorAll(".mins")].reduce((sum,i)=>sum+ +i.value,0),buffer:+$("buffer").value,warn:+$("warn").value,rep:$("rep").value};
   if(!t.place)return;
   while((t.rep==="work"||t.rep==="mf")&&!on(t,t.date)){const d=at(t.date,"12:00");d.setDate(d.getDate()+1);t.date=key(d)}
   if(!t.rep&&leave(t,t.date)<new Date()){$("status").textContent="The time to leave for that trip has already passed.";return}
   trips.push(t);sel=t.date;view=at(t.date,"12:00");view.setDate(1);$("status").textContent="Saved. Add it to your phone calendar below to get reminders.";save();draw();
+};
+$("addLeg").onclick=()=>{
+  const leg=document.querySelector(".leg").cloneNode(true),x=document.createElement("button");
+  leg.querySelector(".mins").value="";leg.querySelector("button")?.remove();
+  x.type="button";x.className="alt";x.textContent="Remove";x.onclick=()=>leg.remove();
+  leg.append(x);$("legs").append(leg);
 };
 $("prev").onclick=()=>{view.setMonth(view.getMonth()-1);draw()};
 $("next").onclick=()=>{view.setMonth(view.getMonth()+1);draw()};
