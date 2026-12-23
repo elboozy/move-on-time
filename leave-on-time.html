@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Leave On Time</title>
+<meta name="claude:search" content="A travel calendar: enter where you are going, how you get there, how long it takes and when to arrive, and it works out when to leave. Trips show on a month calendar and can be added to a phone calendar with reminders.">
+<link href="https://fonts.googleapis.com/css2?family=Abril+Fatface&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#fff;--card:#fff;--ink:#1c1c1c;--mute:#6b6b6b;--line:#e4e4e4;--go:#1c1c1c;--goink:#fff;--hot:#f1f1f1;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#141414;--card:#141414;--ink:#eee;--mute:#999;--line:#333;--go:#eee;--goink:#141414;--hot:#f1f1f1;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#141414;--card:#141414;--ink:#eee;--mute:#999;--line:#333;--go:#eee;--goink:#141414;--hot:#f1f1f1;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:40rem;margin:auto;padding:1.25rem 1rem}
+h1{font-size:2rem;margin:0 0 1rem}h2{font-size:1.15rem;margin:1.5rem 0 .5rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:1rem;margin-bottom:.6rem}
+label{display:block;font-size:.9rem;color:var(--mute)}
+input,select{width:100%;min-width:0;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:.5rem}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;margin-bottom:.6rem}
+button{font:600 .95rem system-ui,sans-serif;border:1px solid var(--go);background:var(--go);color:var(--goink);border-radius:8px;padding:.55rem .9rem;cursor:pointer}
+button.alt{background:transparent;color:var(--go)}:focus-visible{outline:3px solid var(--go);outline-offset:2px}
+.head{display:flex;justify-content:space-between;align-items:center}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;text-align:center}
+.grid button{background:transparent;color:var(--ink);border-color:transparent;padding:.35rem 0;font-weight:400}
+.grid button.has{background:var(--hot);color:#132a26;font-weight:700}
+.grid button.sel{border-color:var(--go);border-width:2px}
+#alert{display:none;background:var(--hot);color:#132a26;border-radius:12px;padding:1rem;margin-bottom:1rem;font-weight:700;font-size:1.2rem}
+.leave{font-size:1.4rem;font-weight:800}
+h1{font-size:1rem;font-weight:500}
+.card{border:0;border-top:1px solid var(--line);border-radius:0;padding:1rem 0}
+#month{text-align:center;font-weight:400;color:var(--mute)}
+#month b{display:block;font:400 8rem/1.1 "Abril Fatface",Didot,"Bodoni MT",serif;color:var(--ink)}
+.grid{row-gap:.6rem;margin-top:1rem}
+.grid span{font-size:.75rem;color:var(--mute)}
+.grid button.has{background:transparent;color:inherit;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:5px}
+.grid button:nth-child(7n+1),.grid span:nth-child(7n+1){color:#d64545}
+.leave{font-weight:500}
+summary{cursor:pointer;padding:.8rem 0;border-top:1px solid var(--line)}
+</style>
+</head>
+<body>
+<main>
+<h1>Leave On Time</h1>
+<div id="alert" role="alert"></div>
+<details><summary>Add a trip</summary><form id="f" class="card">
+<div class="two">
+<label>Where to<input id="place" required placeholder="Work"></label>
+<label>How you get there<select id="mode"><option>Car</option><option>Metro</option><option>Bus</option><option>Walking</option><option>Taxi or ride app</option><option>Bike</option></select></label>
+<label>Date<input id="date" type="date" required></label>
+<label>Arrive by<input id="time" type="time" required></label>
+<label>Travel time (minutes)<input id="travel" type="number" min="1" max="1440" required></label>
+<label>Getting ready buffer (minutes)<input id="buffer" type="number" min="0" max="600" value="10" required></label>
+<label>Warn me before leaving<select id="warn"><option value="10">10 minutes</option><option value="20">20 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option></select></label>
+<label>Repeat<select id="rep"><option value="">Just once</option><option value="daily">Every day</option><option value="work">Sunday to Thursday</option><option value="mf">Monday to Friday</option><option value="week">Every week</option></select></label>
+</div>
+<button>Save trip</button>
+</form></details>
+<div class="card">
+<div class="head"><button class="alt" id="prev" aria-label="Previous month">‹</button><strong id="month"></strong><button class="alt" id="next" aria-label="Next month">›</button></div>
+<div class="grid" id="grid"></div>
+</div>
+<h2 id="dayTitle"></h2>
+<div id="list"></div>
+<p><button id="export">Add reminders to my phone calendar</button></p>
+<p id="status" role="status"></p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const DAYS=["SU","MO","TU","WE","TH","FR","SA"];
+let trips=[];try{trips=JSON.parse(localStorage.getItem("trips"))||[]}catch(e){}
+const pad=n=>String(n).padStart(2,"0");
+const key=d=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+const at=(day,time)=>new Date(day+"T"+time);
+const clock=d=>d.toLocaleTimeString([], {hour:"numeric",minute:"2-digit"});
+let sel=key(new Date()),view=new Date();view.setDate(1);
+function on(t,day){
+  if(day<t.date)return false;
+  const w=at(day,"12:00").getDay();
+  if(t.rep==="daily")return true;
+  if(t.rep==="work")return w<=4;
+  if(t.rep==="mf")return w>0&&w<6;
+  if(t.rep==="week")return w===at(t.date,"12:00").getDay();
+  return day===t.date;
+}
+const leave=(t,day)=>new Date(at(day,t.time)-(t.travel+t.buffer)*60000);
+function save(){try{localStorage.setItem("trips",JSON.stringify(trips))}catch(e){$("status").textContent="This browser won’t save your trips after you close the page."}}
+function draw(){
+  $("month").replaceChildren(Object.assign(document.createElement("b"),{textContent:view.getMonth()+1}),view.toLocaleDateString([], {month:"long",year:"numeric"}));
+  const g=$("grid");g.textContent="";
+  ["Su","Mo","Tu","We","Th","Fr","Sa"].forEach(n=>g.append(Object.assign(document.createElement("span"),{textContent:n})));
+  for(let i=0;i<view.getDay();i++)g.append(document.createElement("span"));
+  const len=new Date(view.getFullYear(),view.getMonth()+1,0).getDate();
+  for(let n=1;n<=len;n++){
+    const day=key(new Date(view.getFullYear(),view.getMonth(),n)),b=document.createElement("button");
+    b.textContent=n;if(trips.some(t=>on(t,day)))b.classList.add("has");if(day===sel)b.classList.add("sel");
+    b.onclick=()=>{sel=day;$("date").value=day;draw()};g.append(b);
+  }
+  $("dayTitle").textContent=at(sel,"12:00").toLocaleDateString([], {weekday:"long",day:"numeric",month:"long"});
+  const list=$("list");list.textContent="";
+  const todays=trips.filter(t=>on(t,sel)).sort((a,b)=>leave(a,sel)-leave(b,sel));
+  if(!todays.length)list.textContent="No trips on this day.";
+  todays.forEach(t=>{
+    const c=document.createElement("div");c.className="card";
+    const l=leave(t,sel);
+    const big=Object.assign(document.createElement("div"),{className:"leave",textContent:"Leave at "+clock(l)+(key(l)!==sel?" the day before":"")});
+    const info=Object.assign(document.createElement("p"),{textContent:t.place+" by "+t.mode.toLowerCase()+", "+t.travel+" min travel, arrive "+clock(at(sel,t.time))});
+    const del=Object.assign(document.createElement("button"),{className:"alt",textContent:t.rep?"Delete all repeats":"Delete"});
+    del.onclick=()=>{trips=trips.filter(x=>x!==t);save();draw()};
+    c.append(big,info,del);list.append(c);
+  });
+}
+$("f").onsubmit=e=>{
+  e.preventDefault();
+  const t={id:Date.now(),place:$("place").value.trim(),mode:$("mode").value,date:$("date").value,time:$("time").value,travel:+$("travel").value,buffer:+$("buffer").value,warn:+$("warn").value,rep:$("rep").value};
+  if(!t.place)return;
+  while((t.rep==="work"||t.rep==="mf")&&!on(t,t.date)){const d=at(t.date,"12:00");d.setDate(d.getDate()+1);t.date=key(d)}
+  if(!t.rep&&leave(t,t.date)<new Date()){$("status").textContent="The time to leave for that trip has already passed.";return}
+  trips.push(t);sel=t.date;view=at(t.date,"12:00");view.setDate(1);$("status").textContent="Saved. Add it to your phone calendar below to get reminders.";save();draw();
+};
+$("prev").onclick=()=>{view.setMonth(view.getMonth()-1);draw()};
+$("next").onclick=()=>{view.setMonth(view.getMonth()+1);draw()};
+const stamp=d=>key(d).replace(/-/g,"")+"T"+pad(d.getHours())+pad(d.getMinutes())+"00";
+const esc=s=>s.replace(/[\\;,]/g,"\\$&").replace(/\r?\n/g," ");
+function ics(){
+  const out=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//LeaveOnTime//EN"];
+  trips.forEach(t=>{
+    const l=leave(t,t.date),shift=Math.round((at(t.date,"12:00")-at(key(l),"12:00"))/864e5);
+    out.push("BEGIN:VEVENT","UID:"+t.id+"@leaveontime","DTSTAMP:"+stamp(new Date()),"DTSTART:"+stamp(l),"DTEND:"+stamp(at(t.date,t.time)),"SUMMARY:"+esc("Leave now for "+t.place+" ("+t.mode+")"));
+    const days=t.rep==="work"?[0,1,2,3,4]:t.rep==="mf"?[1,2,3,4,5]:null;
+    if(t.rep==="daily")out.push("RRULE:FREQ=DAILY");
+    if(t.rep==="week")out.push("RRULE:FREQ=WEEKLY");
+    if(days)out.push("RRULE:FREQ=WEEKLY;BYDAY="+days.map(d=>DAYS[(d-shift+7)%7]).join(","));
+    [t.warn,0].forEach(m=>out.push("BEGIN:VALARM","ACTION:DISPLAY","DESCRIPTION:"+esc(m?"Get ready: leave for "+t.place+" in "+m+" minutes":"Get moving to "+t.place),"TRIGGER:-PT"+m+"M","END:VALARM"));
+    out.push("END:VEVENT");
+  });
+  return out.concat("END:VCALENDAR","").join("\r\n");
+}
+const dl=window.claude?window.claude.use("downloads"):Promise.resolve(null);
+$("export").onclick=async()=>{
+  if(!trips.length){$("status").textContent="Save a trip first.";return}
+  const d=await dl;
+  if(!d){
+    const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([ics()],{type:"text/calendar"}));a.download="my-trips.ics";document.body.append(a);a.click();a.remove();
+    $("status").textContent="Now open my-trips.ics and choose to add the events to your calendar.";return;
+  }
+  try{await d.save({filename:"my-trips.ics",data:ics()});$("status").textContent="Now open my-trips.ics and choose to add the events to your calendar."}
+  catch(e){$("status").textContent="The file wasn’t saved. Press the button to try again."}
+};
+function check(){
+  const now=new Date(),msgs=[];
+  [0,1].forEach(i=>{const d=new Date(now);d.setDate(d.getDate()+i);const day=key(d);
+    trips.filter(t=>on(t,day)).forEach(t=>{const mins=Math.ceil((leave(t,day)-now)/60000);
+      if(mins<=t.warn&&mins>-5)msgs.push(mins>0?"Leave for "+t.place+" in "+mins+" min":"Get a move on! Time to leave for "+t.place)})});
+  const a=$("alert"),text=msgs.join(". ");
+  if(a.textContent!==text){a.textContent=text;if(text&&navigator.vibrate)navigator.vibrate(300)}
+  a.style.display=text?"block":"none";
+}
+$("date").value=sel;draw();check();setInterval(check,15000);
+</script>
+</body>
+</html>
